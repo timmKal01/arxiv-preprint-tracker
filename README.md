@@ -67,4 +67,4 @@ search returns 0 papers or 100.
 
 ## Related products
 
-- [PubMed Research Alert](https://github.com/timmKal01/pubmed-research-alert) — the biomedical/life-science equivalent, via NCBI E-utilities instead of arXiv
+- [PubMed Alert](https://apify.com/m_ctim/pubmed-research-alert): the biomedical/life-science equivalent, via NCBI E-utilities instead of arXiv
