@@ -1,5 +1,9 @@
 import * as cheerio from 'cheerio';
 
+// Some public APIs refuse requests that identify themselves only as Node's default "node" user agent (data.cms.gov
+// started doing so in October 2026), so every request says which tool is asking and where to find it.
+const USER_AGENT = 'arxiv-preprint-tracker/0.1 (+https://apify.com/m_ctim/arxiv-preprint-tracker)';
+
 const BASE_URL = 'https://export.arxiv.org/api/query';
 
 function toArxivDate(date) {
@@ -54,7 +58,7 @@ async function fetchWithRetry(url) {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
         let res;
         try {
-            res = await fetch(url, { headers: { Connection: 'close' } });
+            res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, Connection: 'close' } });
         } catch (err) {
             lastError = new Error(`arXiv request errored: ${err.message}`);
             if (attempt < MAX_ATTEMPTS) {
