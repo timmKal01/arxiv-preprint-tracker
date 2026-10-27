@@ -35,6 +35,7 @@ One record per paper:
 
 ```json
 {
+  "rowType": "paper",
   "arxivId": "2608.12172v1",
   "title": "Rethinking Agent Security as a Networking Problem",
   "summary": "AI agents are rapidly becoming more capable and widely deployed...",

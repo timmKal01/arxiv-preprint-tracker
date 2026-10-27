@@ -21,7 +21,7 @@ const papers = await fetchPapers({
 });
 
 for (const paper of papers) {
-    await Actor.pushData(paper);
+    await Actor.pushData({ rowType: 'paper', ...paper });
 }
 
 await Actor.charge({ eventName: PAPER_SEARCH_EVENT });
