@@ -13,7 +13,8 @@
             "title": "arXiv category",
             "type": "string",
             "editor": "textfield",
-            "description": "arXiv category code to limit to, e.g. \"cs.AI\", \"cs.CL\", \"stat.ML\", \"econ.GN\", \"q-bio.GN\". Leave blank for all categories. Full list at arxiv.org/category_taxonomy."
+            "description": "arXiv category code to limit to, e.g. \"cs.AI\", \"cs.CL\", \"stat.ML\", \"econ.GN\", \"q-bio.GN\". Leave blank for all categories. Full list at arxiv.org/category_taxonomy.",
+            "prefill": "cs.AI"
         },
         "daysBack": {
             "title": "Days back",
