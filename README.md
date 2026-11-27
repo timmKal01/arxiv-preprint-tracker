@@ -52,8 +52,10 @@ One record per paper:
 }
 ```
 
-A search with no matching papers returns no items but is still billed
-once for the search.
+A search with no matching papers returns one `"rowType": "note"` row
+saying so, and is still billed once for the search. arXiv limits how
+often its API answers. If it doesn't answer within about 3 minutes, the
+run returns one `"rowType": "error"` row explaining why, and isn't charged.
 
 ## How it works
 
@@ -63,8 +65,9 @@ arXiv explicitly does not require API key registration.
 
 ## Pricing note
 
-Billed per **search**, not per paper returned — one charge whether the
-search returns 0 papers or 100.
+Billed per **search**, not per paper returned: one charge whether the
+search returns 0 papers or 100. A run that couldn't reach arXiv isn't
+charged.
 
 ## Related products
 

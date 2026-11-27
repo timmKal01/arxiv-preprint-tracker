@@ -1,3 +1,4 @@
+import { log } from 'apify';
 import * as cheerio from 'cheerio';
 
 // Some public APIs refuse requests that identify themselves only as Node's default "node" user agent (data.cms.gov
@@ -23,6 +24,14 @@ function buildSearchQuery({ keyword, category, startDate, endDate }) {
 
 const MAX_ATTEMPTS = 9;
 const MAX_BACKOFF_MS = 60_000;
+// 2026-11-27: Apify marked the actor under maintenance. A request with no timeout could hang, and 9 attempts with
+// growing backoff could outlast the 5-minute daily test. Each request (body included) now gets its own timeout,
+// and all retries share one budget, so the run ends well inside 5 minutes either way. The timeout is long because
+// arXiv is slow on broad searches: all of arXiv for the last 7 days (the empty-input search) took 45 s to answer.
+const REQUEST_TIMEOUT_MS = 100_000;
+export const RETRY_BUDGET_MS = 180_000;
+// arXiv sometimes answers 200 with an empty feed under load. Ask again this many times before believing it.
+const EMPTY_FEED_RETRIES = 2;
 
 function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -53,51 +62,53 @@ function sleep(ms) {
  * value should still count against the attempt budget, not stall one step
  * indefinitely.
  */
-async function fetchWithRetry(url) {
+/** Returns the response body. Throws once the attempts or the shared time budget run out. */
+async function fetchWithRetry(url, deadline) {
     let lastError;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-        let res;
+        const remaining = deadline - Date.now();
+        if (remaining < 2000) break;
+        let retryAfterSecs = NaN;
         try {
-            res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, Connection: 'close' } });
-        } catch (err) {
-            lastError = new Error(`arXiv request errored: ${err.message}`);
-            if (attempt < MAX_ATTEMPTS) {
-                const jitterMs = Math.floor(Math.random() * 2000);
-                await sleep(Math.min(attempt * 6000 + jitterMs, MAX_BACKOFF_MS));
-                continue;
+            // One signal covers the headers and the body, so a feed that stalls halfway also times out.
+            const signal = AbortSignal.timeout(Math.min(REQUEST_TIMEOUT_MS, remaining));
+            const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, Connection: 'close' }, signal });
+            if (res.ok) return await res.text();
+            if (res.status !== 429 && res.status < 500) {
+                throw Object.assign(new Error(`arXiv API request failed: ${res.status} ${res.statusText}`), { final: true });
             }
-            throw lastError;
-        }
-        if (res.ok) return res;
-
-        if (res.status === 429 || res.status >= 500) {
+            retryAfterSecs = Number(res.headers.get('retry-after'));
             lastError = new Error(`arXiv API request failed: ${res.status} ${res.statusText}`);
-            if (attempt < MAX_ATTEMPTS) {
-                const retryAfterSecs = Number(res.headers.get('retry-after'));
-                const jitterMs = Math.floor(Math.random() * 2000);
-                const backoffMs = Number.isFinite(retryAfterSecs) && retryAfterSecs > 0
-                    ? retryAfterSecs * 1000 + jitterMs
-                    : attempt * 6000 + jitterMs;
-                await sleep(Math.min(backoffMs, MAX_BACKOFF_MS));
-                continue;
-            }
-            throw lastError;
+        } catch (err) {
+            if (err.final) throw err;
+            lastError = new Error(`arXiv request errored: ${err.name === 'TimeoutError' ? 'no answer in time' : err.message}`);
         }
-
-        throw new Error(`arXiv API request failed: ${res.status} ${res.statusText}`);
+        const jitterMs = Math.floor(Math.random() * 2000);
+        const backoffMs = Number.isFinite(retryAfterSecs) && retryAfterSecs > 0
+            ? retryAfterSecs * 1000 + jitterMs
+            : attempt * 6000 + jitterMs;
+        const waitMs = Math.min(backoffMs, MAX_BACKOFF_MS, deadline - Date.now() - 2000);
+        if (waitMs <= 0) break;
+        log.warning(`${lastError.message}. Trying again in ${Math.round(waitMs / 1000)} s (attempt ${attempt} of ${MAX_ATTEMPTS}).`);
+        await sleep(waitMs);
     }
-    throw lastError;
+    throw lastError ?? new Error('arXiv API request failed: out of time');
 }
 
-export async function fetchPapers({ keyword, category, startDate, endDate, maxResults }) {
+export async function fetchPapers({ keyword, category, startDate, endDate, maxResults, budgetMs = RETRY_BUDGET_MS }) {
     const url = new URL(BASE_URL);
     url.searchParams.set('search_query', buildSearchQuery({ keyword, category, startDate, endDate }));
     url.searchParams.set('sortBy', 'submittedDate');
     url.searchParams.set('sortOrder', 'descending');
     url.searchParams.set('max_results', String(maxResults));
 
-    const res = await fetchWithRetry(url);
-    const xml = await res.text();
+    const deadline = Date.now() + budgetMs;
+    let xml = await fetchWithRetry(url, deadline);
+    for (let i = 0; i < EMPTY_FEED_RETRIES && !/<entry[\s>]/.test(xml) && deadline - Date.now() > 10_000; i++) {
+        log.warning('arXiv returned an empty feed. Asking once more in case it was busy.');
+        await sleep(4000);
+        xml = await fetchWithRetry(url, deadline);
+    }
     const $ = cheerio.load(xml, { xmlMode: true });
 
     return $('entry')

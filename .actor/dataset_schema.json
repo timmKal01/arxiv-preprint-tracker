@@ -16,7 +16,9 @@
                     "doi",
                     "journalRef",
                     "absUrl",
-                    "pdfUrl"
+                    "pdfUrl",
+                    "note",
+                    "error"
                 ]
             },
             "display": {
@@ -65,6 +67,14 @@
                     "pdfUrl": {
                         "label": "PDF URL",
                         "format": "link"
+                    },
+                    "note": {
+                        "label": "Note",
+                        "format": "text"
+                    },
+                    "error": {
+                        "label": "Error",
+                        "format": "text"
                     }
                 }
             }
